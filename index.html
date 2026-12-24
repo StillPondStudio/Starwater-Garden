@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Starwater Garden: a walk under the Milky Way</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="claude:search" content="A realistic 3D night garden you can walk around, with a koi pond and a wide lake that mirror the Milky Way, a waterfall and stream, a bamboo grove, a wood with glowing mushrooms, a star meadow with standing stones, a tea pavilion and a map. Pet and feed deer, foxes, rabbits, ducks and koi, toss pebbles, and switch between night and day. Sun, moon and stars stand where they would over Los Angeles. Also called a walking simulator, virtual garden or stargazing scene.">
+<meta name="description" content="Wander the garden after dark and make friends with the deer, the fox and the rabbits.">
+<link rel="canonical" href="https://stillpondstudio.github.io/Starwater-Garden/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="StillPondStudio">
+<meta property="og:title" content="Starwater Garden: a walk under the Milky Way">
+<meta property="og:description" content="Wander the garden after dark and make friends with the deer, the fox and the rabbits.">
+<meta property="og:url" content="https://stillpondstudio.github.io/Starwater-Garden/">
+<meta property="og:image" content="https://stillpondstudio.github.io/Starwater-Garden/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A fox, a rabbit and two deer beside a lantern-lit pond under the Milky Way">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* the garden fills the frame; words and controls sit straight on the view with a soft shadow, and only opened panels get a clear, dimmed glass */
+:root{color-scheme:dark;--ink:#eef0f4;--dim:rgba(238,240,244,.72);--line:rgba(238,240,244,.18);--halo:0 1px 2px rgba(0,0,0,.85),0 0 5px rgba(0,0,0,.6),0 0 16px rgba(0,0,0,.45);--lamp:#ffc987;--body:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;--title:"Marcellus","Iowan Old Style",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#05070b;color:var(--ink);font:500 15px/1.45 var(--body);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+[hidden]{display:none!important}
+.glass{background:rgba(10,14,20,.08);border:1px solid var(--line);-webkit-backdrop-filter:blur(9px) brightness(.62);backdrop-filter:blur(9px) brightness(.62);text-shadow:0 1px 2px rgba(0,0,0,.8),0 0 6px rgba(0,0,0,.5)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(10,14,20,.66)}}
+.bare{background:none;border:1px solid transparent;color:var(--ink);text-shadow:var(--halo)}
+.bare svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.75)) drop-shadow(0 0 4px rgba(0,0,0,.6))}
+@media(hover:hover){.bare:hover{background:rgba(238,240,244,.12)}}.bare[aria-expanded=true]{color:var(--lamp)}
+/* left alone for a few seconds, the controls step back; any movement of the mouse or a tap brings them up again */
+#top>button,#top>.row,#tools,#pad{transition:opacity .6s}
+.rest #top>button,.rest #top>.row,.rest #tools,.rest #pad{opacity:.68}.rest #top>:has(:focus-visible),.rest #tools:has(:focus-visible),.rest #top>button:focus-visible{opacity:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:#05070b}
+#view.look{cursor:grabbing}#view.pet{cursor:pointer}
+</style>
+<canvas id="view" tabindex="0" aria-label="A garden at eye level: water, paths, lanterns, trees and animals under the night sky"></canvas>
+
+<style>
+#start{position:fixed;inset:0;display:grid;place-items:end start;padding:clamp(20px,6vw,72px);background:radial-gradient(90% 60% at 72% 18%,rgba(196,170,138,.20),transparent 60%),linear-gradient(118deg,rgba(4,6,10,.52) 0%,rgba(4,6,10,.26) 45%,rgba(4,6,10,0) 75%);transition:opacity 1.1s}
+#start.go{opacity:0;pointer-events:none}
+#start div{max-width:430px;text-shadow:var(--halo)}
+#start h1{font:400 clamp(36px,6vw,54px)/1.05 var(--title);margin:0 0 14px;text-wrap:balance}
+#start p{margin:0 0 20px;font-size:17px;color:rgba(238,240,244,.88);text-wrap:pretty}
+#enter{min-height:50px;padding:0 28px;border:0;border-radius:12px;background:var(--lamp);color:#22170a;font-weight:600;font-size:17px;text-shadow:none}
+#enter:disabled{background:rgba(255,201,135,.18);color:var(--ink);cursor:default;text-shadow:var(--halo)}
+#start .how{margin:18px 0 0;font-size:14px}
+</style>
+<section id="start"><div>
+  <h1>Starwater Garden</h1>
+  <p>A night garden under the Milky Way. Stroke the deer, feed the koi, then follow the paths to the lake, the waterfall and the glowing wood.</p>
+  <button id="enter" type="button" disabled>Growing the garden</button>
+  <p class="how" id="how">Walk with the arrow keys, or click the ground to stroll there. Drag to look around.</p>
+</div></section>
+
+<style>
+#top{position:fixed;left:14px;right:14px;top:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+#top>*{pointer-events:auto}
+#sky{text-align:start;border-radius:12px;padding:4px 8px;min-height:44px;line-height:1.3;font-size:14px}
+#sky b{font-weight:600;display:block}#sky span{font-size:12.5px;color:rgba(238,240,244,.86)}
+/* messages: one quiet line at the top, clear of the animals */
+#top>#tip{position:absolute;left:50%;top:0;transform:translateX(-50%);min-height:44px;display:grid;place-items:center;width:max-content;max-width:min(500px,100% - 540px);text-align:center;font-size:14.5px;line-height:1.35;text-shadow:var(--halo);text-wrap:balance;pointer-events:none;transition:opacity .5s}
+#tip:empty,#tip.off{opacity:0}
+@media(max-width:860px){#top>#tip{top:50px;max-width:100%;min-height:0}body:has(.pop:not([hidden])) #tip{opacity:0}}
+@media(max-width:520px){#top>#tip{top:72px}}
+.row{display:flex;gap:2px;flex:none}
+.ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;padding:0}
+.ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pop{position:fixed;top:76px;width:min(330px,calc(100vw - 28px));max-height:calc(100dvh - 190px);overflow:auto;border-radius:14px;padding:16px;display:grid;gap:14px;z-index:3}
+#panel{left:14px}#sndp{right:14px;width:min(270px,calc(100vw - 28px))}
+label{display:grid;gap:5px;font-size:14px}
+label span{display:flex;justify-content:space-between;color:rgba(238,240,244,.88)}label span b{color:var(--ink);font-weight:500}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--lamp);background:none}
+.pre{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pre button,#eye button,#det button,#flow,#mute,#hide{min-height:44px;border-radius:10px;border:1px solid var(--line);background:rgba(238,240,244,.06);font-size:14px;padding:4px 8px}
+.pre button:hover{background:rgba(238,240,244,.13)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+#eye [aria-pressed=true],#det [aria-pressed=true],#flow[aria-pressed=true],#mute[aria-pressed=true]{background:var(--lamp);color:#22170a;border-color:transparent;font-weight:600;text-shadow:none}
+.pop p{margin:0;font-size:13px;color:rgba(238,240,244,.88)}
+</style>
+<div id="top" hidden>
+  <button id="sky" class="bare" type="button" aria-expanded="false" aria-controls="panel"><b id="when"></b><span id="what"></span></button>
+  <div id="tip" class="off" role="status"></div>
+  <div class="row">
+    <button id="mapb" class="ic bare" type="button" aria-label="Garden map" aria-expanded="false" aria-controls="mapp"><svg viewBox="0 0 24 24"><path d="M9 4.500 3.500 6.500v13L9 17.500l6 2 5.500-2v-13L15 6.500zM9 4.500v13M15 6.500v13"/></svg></button>
+    <button id="dn" class="ic bare" type="button" aria-label="Turn night into day"></button>
+    <button id="snd" class="ic bare" type="button" aria-label="Sound and music" aria-expanded="false" aria-controls="sndp"></button>
+    <button id="gear" class="ic bare" type="button" aria-label="Sky and settings" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    <button id="full" class="ic bare" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+</div>
+<section id="sndp" class="glass pop" hidden aria-label="Sound and music">
+  <label><span>Garden sounds</span><input id="vol" type="range" min="0" max="1" step="0.05"></label>
+  <label><span>Music</span><input id="mus" type="range" min="0" max="1" step="0.05"></label>
+  <button id="mute" type="button" aria-pressed="false">Mute everything</button>
+</section>
+<style>
+#mapp{right:14px;width:max(290px,min(440px,100vw - 28px,100dvh - 250px));padding:12px;gap:10px}
+#map{position:relative;aspect-ratio:1}
+#map canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#map button{position:absolute;transform:translate(-50%,-14px);min-height:44px;padding:8px 6px 0;border:0;background:none;display:grid;justify-items:center;align-content:start;gap:3px;font-size:13px;font-weight:600;line-height:1.1;white-space:nowrap;text-shadow:0 0 3px #05070b,0 0 6px #05070b,0 1px 2px #05070b}
+#map button i{width:12px;height:12px;border-radius:50%;background:var(--ink);border:3px solid #10141a;box-shadow:0 0 0 1.5px var(--ink)}
+#map button:hover,#map [data-here]{color:var(--lamp)}#map button:hover i,#map [data-here] i{background:var(--lamp);box-shadow:0 0 0 1.5px var(--lamp)}
+@media(max-width:520px){#full{display:none}.pop{top:100px;max-height:calc(100dvh - 214px)}}
+</style>
+<section id="mapp" class="glass pop" hidden aria-label="Garden map"><div id="map"></div><p>Pick a place to go there. The arrow is you, and the pale dots are the animals.</p></section>
+<section id="panel" class="glass pop" hidden aria-label="Sky and settings">
+  <div class="pre"><button type="button" data-p="milky">Milky Way night</button><button type="button" data-p="full">Full moon</button><button type="button" data-p="gold">Golden hour</button><button type="button" data-p="now">Right now in LA</button></div>
+  <label><span>Time of day <b id="tv"></b></span><input id="time" type="range" min="0" max="24" step="0.05"></label>
+  <button id="flow" type="button" aria-pressed="false">Let the hours pass</button>
+  <label><span>Night sky</span><div class="seg" id="eye"><button type="button" data-v="1" aria-pressed="true">Long exposure</button><button type="button" data-v="0" aria-pressed="false">By eye</button></div></label>
+  <p id="eyeN">As a camera would gather it, with the galaxy's color.</p>
+  <label><span>Walking speed</span><input id="pace" type="range" min="0.5" max="1.8" step="0.1"></label>
+  <label><span>Mist</span><input id="mist" type="range" min="0" max="1" step="0.05"></label>
+  <label><span>Wind</span><input id="wind" type="range" min="0.05" max="1" step="0.05"></label>
+  <label><span>Detail <b id="fps"></b></span><div class="seg" id="det"><button type="button" data-v="-1">Auto</button><button type="button" data-v="0">Low</button><button type="button" data-v="1">Medium</button><button type="button" data-v="2">High</button><button type="button" data-v="3">Best</button></div></label>
+  <button id="hide" type="button">Hide the controls</button>
+  <p>Some garden sounds were made with <a href="https://elevenlabs.io" target="_blank" rel="noopener" style="color:inherit">elevenlabs.io</a>. The music is played live by the page, so it never repeats.</p>
+</section>
+
+<style>
+#bot{position:fixed;left:14px;right:14px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;justify-content:flex-start;pointer-events:none}
+#tools{display:flex;gap:2px;pointer-events:auto}
+#tools button{border-radius:11px;min-width:56px;min-height:48px;padding:5px 6px 4px;display:grid;justify-items:center;gap:1px;font-size:12px;position:relative}
+#tools svg{width:22px;height:22px}
+#tools [aria-pressed=true]{color:var(--lamp)}#tools [aria-pressed=true]::after{content:"";position:absolute;left:50%;bottom:0;width:18px;height:2px;margin-left:-9px;border-radius:2px;background:var(--lamp);box-shadow:0 0 4px rgba(0,0,0,.7)}
+@media(max-width:760px){#bot{left:8px;right:8px;justify-content:center}}
+#stick{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;pointer-events:none;border:1.5px solid rgba(238,240,244,.42);box-shadow:0 0 6px rgba(0,0,0,.35),inset 0 0 6px rgba(0,0,0,.25)}
+#stick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(238,240,244,.42)}
+#show{position:fixed;right:14px;bottom:14px;opacity:.0;transition:opacity .4s}#show.on,#show:focus-visible{opacity:.8}
+#pad{position:fixed;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(3,44px);gap:2px;touch-action:none}
+#pad button{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;padding:0}#pad button:first-child{grid-column:2}#pad button:nth-child(2){grid-column:1}
+#pad svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#pad button.on{color:var(--lamp);background:rgba(238,240,244,.12)}
+@media(max-width:760px){#pad{bottom:74px}}@media(pointer:coarse){#pad{display:none}}
+@media(max-width:430px){#tools button{min-width:0;width:18vw}}
+</style>
+<div id="bot" hidden><div id="tools" role="toolbar" aria-label="In your hand"></div></div>
+<div id="pad" hidden role="group" aria-label="Walk"><button class="bare" type="button" data-k="arrowup" aria-label="Walk forward"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button class="bare" type="button" data-k="arrowleft" aria-label="Turn left"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button class="bare" type="button" data-k="arrowdown" aria-label="Walk back"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button class="bare" type="button" data-k="arrowright" aria-label="Turn right"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+<div id="stick" hidden><i></i></div>
+<button id="show" class="ic bare" type="button" aria-label="Show the controls" hidden><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+<script type="module" src="js/main.js"></script>
+<!-- Visit count, seen only by the owner after signing in. No cookies. It counts on the real address only, not on copies. -->
+<script>if(location.hostname!=='stillpondstudio.github.io')window.goatcounter={no_onload:true}</script>
+<script data-goatcounter="https://stillpondstudio.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</body>
+</html>
