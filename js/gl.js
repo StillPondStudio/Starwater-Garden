@@ -55,8 +55,9 @@ export function noiseBlock() {
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_3D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texImage3D(gl.TEXTURE_3D, 0, gl.R16F, n, n, n, 0, gl.RED, gl.FLOAT, d); for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, p, v); gl.activeTexture(gl.TEXTURE0);
 }
 export class Prog {
+  static all = [];
   constructor(name, vs, fs) {
-    this.name = name; const p = this.p = gl.createProgram(), H = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;precision highp sampler3D;\n';
+    this.name = name; Prog.all.push(this); const p = this.p = gl.createProgram(), H = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;precision highp sampler3D;\n';
     this.sh = [[gl.VERTEX_SHADER, H + vs], [gl.FRAGMENT_SHADER, H + fs]].map(([t, src]) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return [s, src]; });
     ['aPos', 'aNor', 'aA', 'aB', 'iA', 'iB', 'iC', 'iD', 'aBone', 'aWgt'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
     gl.linkProgram(p); this.ready = false; this.loc = {}; this.tu = {};

@@ -1,5 +1,5 @@
 /* Starwater Garden: walking, looking, touching, and the controls around the edge. */
-import { gl, initGL, clamp, lerp, ss, norm, sub, mad, mul, len, RAD } from './gl.js';
+import { gl, initGL, Prog, clamp, lerp, ss, norm, sub, mad, mul, len, RAD } from './gl.js';
 import { Engine } from './engine.js'; import { Animals, NAMES } from './animals.js'; import { Sound } from './sound.js';
 import { laParts, laTime, skyState, phaseName } from './astro.js'; import { height, pond, floorAt, surfaceAt, streamAt, solids, BR, REACH, PLACES } from './world.js'; import { GardenMap } from './map.js';
 
@@ -96,12 +96,30 @@ cv.addEventListener('pointerenter', grab); cv.addEventListener('pointermove', gr
 function focus_(dt) { if (!running || coarse) return; fT += dt; if (fT < 1) return; fT = 0; if (!document.hasFocus() && wakeT > 2) tip('Click the garden once to use the arrow keys.', 1.6); }
 
 /* ---------- keep it smooth ---------- */
-const perf = { t: 0, n: 0, ups: 0, auto: true, hold: 0 };
+/* The steps of detail, lightest first: which detail, and how sharp. It steps down when frames really take too long, and back up when there is time to spare.
+   A browser saving power may hold every page to 30 frames a second; drawing less does not make that any quicker, so then the detail is given back. */
+const STEPS = [[0, .5], [0, .7], [0, .88], [1, .82], [1, 1], [2, .85], [2, 1], [3, 1]], NAME = ['Low', 'Medium', 'High', 'Best'];
+const perf = { auto: true, at: coarse ? 2 : 4, top: coarse ? 4 : 6, cap: 9, wait: 1.5, f: [], sum: 0, long: 0, good: 0, bad: 0, limit: 0, test: null, raised: false, known: false, again: 0, back: 40 };
 let base = 1, fit = 1, due = 0; const budget = () => coarse ? .7e6 : [.75e6, 1.25e6, 2.0e6, 3.2e6][Math.max(E.q, perf.auto ? 1 : 0)];
-function size() { const d = Math.min(devicePixelRatio || 1, 1.5), w = Math.max(2, Math.round(innerWidth * d)), h = Math.max(2, Math.round(innerHeight * d)); base = Math.min(1, Math.sqrt(budget() / (w * h))); E.scale = base * fit; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } E.resize(w, h); perf.t = perf.n = 0; }
-function tune(dt) { perf.t += dt; perf.n++; if (perf.t < .7 || perf.n < 4) return; const f = perf.t / perf.n * 1000; perf.t = perf.n = 0; $('fps').textContent = Math.round(1000 / f) + ' fps'; if (!perf.auto || to || due) return; if (perf.hold-- > 0) return;
-  if (f > 48 && E.q > 0) { /* far too heavy: go light in one step */ E.q = 0; fit = Math.min(fit, .75); perf.hold = 1; perf.ups++; size(); return; }
-  if (f > 21) { if (fit > .55) fit = Math.max(.5, fit * clamp(Math.sqrt(19 / f), .55, .92)); else if (E.q > 0) { E.q--; fit = Math.min(1, fit * 1.2); } else if (fit > .34) fit *= .82; else return; perf.hold = 1; perf.ups++; size(); } else if (f < 14 && perf.ups < 6) { if (fit < 1) fit = Math.min(1, fit * 1.18); else if (E.q < (coarse ? 1 : 3)) E.q++; else return; perf.ups++; perf.hold = 3; size(); } }
+function size() { const d = Math.min(devicePixelRatio || 1, 1.5), w = Math.max(2, Math.round(innerWidth * d)), h = Math.max(2, Math.round(innerHeight * d)); base = Math.min(1, Math.sqrt(budget() / (w * h))); E.scale = base * fit; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } E.resize(w, h); perf.f.length = perf.sum = 0; perf.wait = Math.max(perf.wait, .5); }
+function stepTo(i) { perf.at = clamp(i, 0, STEPS.length - 1); [E.q, fit] = STEPS[perf.at]; perf.good = perf.bad = 0; size(); if (gl.getError() === gl.OUT_OF_MEMORY && perf.at > 0) { perf.top = perf.at - 1; stepTo(perf.at - 1); } }
+function tune(dt) {
+  /* loading, a trip, a change of light or a tab left in the background say nothing about the machine */
+  if (document.hidden || to || due || trip) { perf.f.length = perf.sum = 0; perf.wait = Math.max(perf.wait, .4); return; }
+  if (dt > .3) { if (++perf.long < 5) { perf.wait = Math.max(perf.wait, .4); return; } } else perf.long = 0; if ((perf.wait -= dt) > 0) return;
+  perf.f.push(dt * 1000); perf.sum += dt; if (perf.sum < 1 || perf.f.length < 6) return;
+  const L = perf.f.sort((a, b) => a - b), n = Math.max(1, Math.ceil(L.length * .88)); let m = 0; for (let i = 0; i < n; i++) m += L[i] / n; const even = L[n - 1] - L[L.length * .1 | 0] < 4; perf.f = []; perf.sum = 0;
+  $('fps').textContent = `${NAME[E.q]}, ${Math.round(1000 / m)} fps`; if (!perf.auto) return; perf.again += 1; if (perf.again > perf.back) { perf.again = 0; perf.cap = 9; }
+  if (perf.limit && m < perf.limit * .8) perf.limit = 0; const slow = m > Math.max(23, perf.limit * 1.18), quick = m < Math.max(19, perf.limit * 1.08);
+  if (slow) {
+    perf.good = 0; if (perf.raised) { /* one step too many: go back, and leave it a good while before trying again */ perf.raised = false; perf.cap = perf.at - 1; perf.again = 0; perf.back = Math.min(150, perf.back * 1.6); stepTo(perf.at - 1); return; }
+    if (++perf.bad < 2 && m < 70) return; if (!perf.test) perf.test = { from: perf.at, m }; const t = perf.test;
+    if (perf.at > 0) { stepTo(even && m > 30 && m < 37 && perf.at === t.from && !perf.known ? 0 : perf.at - (m > 45 ? 3 : 1)); return; }
+    if (m > t.m * .88 && m < 60 && t.from > 0) { perf.limit = m; perf.test = null; stepTo(t.from); } return;
+  }
+  perf.bad = 0; if (perf.test) { /* that helped, so it was the drawing: settle just below where it was slow */ const t = perf.test; perf.test = null; perf.known = true; perf.cap = Math.min(perf.cap, Math.max(0, t.from - 1)); perf.again = 0; if (perf.at < t.from - 1 && t.m < 37) { stepTo(t.from - 1); return; } }
+  if (quick && ++perf.good >= 2) { if (perf.raised) perf.back = 40; perf.raised = false; const top = perf.top + (!coarse && perf.at === 6 && m < 11.5 ? 1 : 0); if (perf.at < Math.min(top, perf.cap)) { stepTo(perf.at + 1); perf.raised = true; } }
+}
 
 let prev = 0, ambT = 0;
 function frame(now) {
@@ -133,7 +151,7 @@ async function boot() {
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; mem.set('safe', 1); $('start').hidden = false; $('start').classList.remove('go'); $('top').hidden = $('bot').hidden = $('pad').hidden = $('show').hidden = true; pop(''); const b = $('enter'); b.hidden = false; b.disabled = false; b.textContent = 'Grow it again'; b.onclick = () => location.reload(); $('how').textContent = 'Your graphics card needed a rest. It will come back in a lighter version, and you can raise Detail again in settings.'; });
   const pause = () => new Promise(r => setTimeout(r, 20)); E = new Engine(coarse); for (const s of E.build()) { $('enter').textContent = `Growing the garden: ${s.toLowerCase()}`; await pause(); } $('enter').textContent = 'Growing the garden: animals'; await pause(); A = new Animals(E, coarse);
   const hot = window.claude && window.claude.hot && window.claude.hot.data; ms = hot && hot.ms || PRE.milky(); if (hot) { Object.assign(you, hot.you); tool = hot.tool || tool; } try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => ({ ms, tool, you: { x: you.x, z: you.z, yaw: you.yaw, pitch: you.pitch } })); } catch (e) { }
-  const tr = mem.get('trust', null); if (tr) A.list.forEach((a, i) => { if (tr[i]) a.trust = Math.max(a.trust, tr[i]); }); const safe = mem.get('safe', 0); if (safe) { E.q = 0; fit = .8; mem.set('safe', 0); }
+  const tr = mem.get('trust', null); if (tr) A.list.forEach((a, i) => { if (tr[i]) a.trust = Math.max(a.trust, tr[i]); }); const safe = mem.get('safe', 0); if (safe) { mem.set('safe', 0); perf.top = 3; perf.at = 1; }
   E.mist = mem.get('mist', .55); E.env.windBase = mem.get('wind', .32); E.env.long = 1; S.vol = mem.get('vol', .5); S.mv = mem.get('mus', .45); you.y = floorAt(you.x, you.z); size(); addEventListener('resize', () => { due = performance.now() + 160; grab(); }); E.env.set(ms);
   $('tools').innerHTML = TOOLS.map(([k, n, s]) => `<button class="bare" type="button" data-t="${k}" aria-pressed="${k === tool}">${s}${n}</button>`).join(''); $('tools').onclick = e => { const b = e.target.closest('button'); if (b) pick(b.dataset.t); };
   $('sky').onclick = () => pop('panel'); $('panel').querySelector('.pre').onclick = e => { const b = e.target.closest('button'); if (b) { goTo(PRE[b.dataset.p]()); flow = false; $('flow').setAttribute('aria-pressed', false); } };
@@ -141,9 +159,11 @@ async function boot() {
   $('time').oninput = e => { drag = true; to = null; const p = laParts(ms), v = +e.target.value; ms = laTime(p.year, p.month, p.day, Math.min(v, 23.98)); }; $('time').onchange = () => { drag = false; };
   $('eye').onclick = e => { const b = e.target.closest('button'); if (!b) return; E.env.long = +b.dataset.v; $('eye').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('eyeN').textContent = E.env.long ? "As a camera would gather it, with the galaxy's color." : 'As your own eyes would see it: silvery, soft, nearly without color.'; };
   const bind = (id, v, f) => { $(id).value = v; $(id).oninput = e => { f(+e.target.value); mem.set(id, +e.target.value); }; }; bind('pace', rate = mem.get('pace', 1), v => rate = v); bind('mist', E.mist, v => E.mist = v); bind('wind', E.env.windBase, v => E.env.windBase = v); const wakeS = () => { if (!S.on && S.ctx) mute(); }; bind('vol', S.vol, v => { S.setVol(v); wakeS(); }); bind('mus', S.mv, v => { S.setMusic(v); wakeS(); });
-  const det = v => { perf.auto = v < 0; if (v >= 0) { E.q = v; fit = 1; } perf.ups = 0; size(); $('det').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === v)); }; det(mem.get('det', -1)); $('det').onclick = e => { const b = e.target.closest('button'); if (b) { det(+b.dataset.v); mem.set('det', +b.dataset.v); } };
-  if (coarse) $('how').textContent = 'Drag on the left to walk, on the right to look. Tap to toss or touch.'; tick(.016); gl.finish(); $('enter').textContent = 'Walk in'; $('enter').disabled = false;
-  $('enter').onclick = () => { $('start').classList.add('go'); setTimeout(() => { $('start').hidden = true; }, calm ? 0 : 1100); $('top').hidden = $('bot').hidden = $('pad').hidden = false; running = true; cv.focus({ preventScroll: true }); S.start().then(() => { if (mem.get('mute', false)) mute(); }); tip('The map button takes you to the lake, the waterfall and more.', 6); wakeT = 12; prev = performance.now(); perf.t = perf.n = 0; };
+  const det = v => { perf.auto = v < 0; if (v >= 0) { E.q = v; fit = 1; size(); } else { perf.cap = 9; perf.test = null; stepTo(perf.at); } $('det').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === v)); }; det(mem.get('det', -1)); $('det').onclick = e => { const b = e.target.closest('button'); if (b) { det(+b.dataset.v); mem.set('det', +b.dataset.v); } };
+  if (coarse) $('how').textContent = 'Drag on the left to walk, on the right to look. Tap to toss or touch.'; $('enter').textContent = 'Growing the garden: light'; let made = 0; E.initDepth(); for (const q of Prog.all) { if (!q.ready) { q.finish(); if (++made % 4 === 0) await pause(); } }
+  tick(.016); { const keep = E.scale, now = ms; E.scale = .12; E.resize(cv.width, cv.height); const see = p => E.render({ eye: [p.at[0], floorAt(p.at[0], p.at[1]) + 1.62, p.at[1]], yaw: p.yaw * RAD, pitch: p.pitch * RAD }, A, cv.width, cv.height); for (const p of PLACES) { const t0 = performance.now(); see(p); gl.finish(); if (performance.now() - t0 > 700) break; await pause(); } const d = laParts(ms); E.env.set(laTime(d.year, d.month, d.day, 10.5)); see(PLACES[0]); gl.finish(); E.env.set(now); E.scale = keep; E.resize(cv.width, cv.height); }
+  tick(.016); gl.finish(); { const x = gl.getExtension('WEBGL_debug_renderer_info'), g = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; if (/swiftshader|llvmpipe|basic render|software/i.test(g)) $('how').textContent = 'This browser is not using your graphics card, so the garden will be slow and soft. Look for "Use graphics acceleration" in its settings.'; } $('enter').textContent = 'Walk in'; $('enter').disabled = false;
+  $('enter').onclick = () => { $('start').classList.add('go'); setTimeout(() => { $('start').hidden = true; }, calm ? 0 : 1100); $('top').hidden = $('bot').hidden = $('pad').hidden = false; running = true; cv.focus({ preventScroll: true }); S.start().then(() => { if (mem.get('mute', false)) mute(); }); tip('The map button takes you to the lake, the waterfall and more.', 6); wakeT = 12; prev = performance.now(); perf.wait = 1.2; perf.f.length = perf.sum = 0; };
   prev = performance.now(); requestAnimationFrame(frame); window.garden = { frame, fitNow: () => [E.scale, E.q, E.w, E.h], E, A, you, tick, use, ray, travel, PLACES, streamAt, floorAt, goTo, setDay, S, get ms() { return ms; }, set ms(v) { ms = v; to = null; }, set tool(t) { pick(t); }, set run(v) { running = v; } }; setInterval(save, 20000);
 }
 boot().catch(e => { console.error(e); fail('Something went wrong while growing the garden. Reload the page to try again.'); });
