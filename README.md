@@ -23,11 +23,15 @@ Live at **https://stillpondstudio.github.io/Starwater-Garden/**
 - The sun, moon and stars stand where they would over Los Angeles (latitude 34.05 north). The garden opens on a summer night, when the Milky Way is high.
 - The pond and lake carry real wave equations. Fish are drawn where light bending through the water would show them.
 - Four-legged animals plant each foot and keep it there. Stride length and the change from walk to trot to gallop follow measurements of real animals.
-- The page times its own frames and lowers the detail if a device struggles. Detail can also be set by hand.
+- Each frame is drawn smaller than the screen and very slightly shifted, and a dozen or two of them settle into one full-size picture (`js/post.js`, "Settling"). That is how the view stays sharp on a modest computer. The stars are laid in separately at full size.
+- The page times its own frames and adjusts how much it draws afresh each time. Detail can also be set by hand.
+- While the garden loads, a still of the opening view stands in front of it (`still*.avif`, with `.webp` for older browsers). The living view takes its place without a seam, so if the opening view ever changes, these need to be made again.
 
 ## How it is served
 
 GitHub Pages serves the `main` branch from `/ (root)`. A push to `main` goes live after about a minute.
+
+When anything in `js/` changes, raise the `v=` number in `index.html` (search and replace all of them). Browsers keep files for a while, and the number makes sure a returning visitor gets one complete version instead of a mixture.
 
 ## Notes
 

@@ -31,9 +31,9 @@ uniform vec3 uCam,uLd,uLc,uStarAmb;uniform float uT;uniform sampler2D uSky;unifo
 vec3 amb(vec3 n){vec2 u=skyUV(normalize(n+vec3(0,.0001,0)));vec3 s=textureLod(uSky,u,4.6).rgb;s=mix(vec3(dot(s,vec3(.25,.6,.15))),s,.60);return s*PI*1.12+uStarAmb*(.35+.65*(n.y*.5+.5));}
 float shadowAt(vec3 P,vec3 N){vec4 q=uSM*vec4(P+N*.035+uLd*.02,1.);vec3 s=q.xyz*.5+.5;if(s.x<.002||s.x>.998||s.y<.002||s.y>.998||s.z>1.)return 1.;
  vec2 tx=1./vec2(textureSize(uShadow,0));float a=fract(sin(dot(P.xz+P.y,vec2(12.9898,78.233)))*43758.5453)*6.283;mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*mat2(tx.x,0,0,tx.y);
- float v=0.;v+=texture(uShadow,vec3(s.xy+r*vec2(.4,.2),s.z));v+=texture(uShadow,vec3(s.xy+r*vec2(-1.1,.6),s.z));v+=texture(uShadow,vec3(s.xy+r*vec2(.5,-1.5),s.z));v+=texture(uShadow,vec3(s.xy+r*vec2(-.7,-1.),s.z));v+=texture(uShadow,vec3(s.xy+r*vec2(1.6,.9),s.z));v+=texture(uShadow,vec3(s.xy+r*vec2(-.1,1.9),s.z));
+ float v=0.;v+=textureLod(uShadow,vec3(s.xy+r*vec2(.4,.2),s.z),0.);v+=textureLod(uShadow,vec3(s.xy+r*vec2(-1.1,.6),s.z),0.);v+=textureLod(uShadow,vec3(s.xy+r*vec2(.5,-1.5),s.z),0.);v+=textureLod(uShadow,vec3(s.xy+r*vec2(-.7,-1.),s.z),0.);v+=textureLod(uShadow,vec3(s.xy+r*vec2(1.6,.9),s.z),0.);v+=textureLod(uShadow,vec3(s.xy+r*vec2(-.1,1.9),s.z),0.);
  float e=smoothstep(.40,.49,max(abs(s.x-.5),abs(s.y-.5)));return mix(v/6.,1.,e);}
-float shadow1(vec3 P){vec4 q=uSM*vec4(P,1.);vec3 s=q.xyz*.5+.5;if(s.x<.002||s.x>.998||s.y<.002||s.y>.998||s.z>1.)return 1.;return texture(uShadow,s);}
+float shadow1(vec3 P){vec4 q=uSM*vec4(P,1.);vec3 s=q.xyz*.5+.5;if(s.x<.002||s.x>.998||s.y<.002||s.y>.998||s.z>1.)return 1.;return textureLod(uShadow,s,0.);}
 float ggx(float nh,float a){float d=nh*nh*(a*a-1.)+1.;return a*a/(PI*d*d);}
 vec3 lampsD(vec3 P,vec3 N,float wrap,out vec3 Ld){vec3 c=vec3(0);Ld=vec3(0);for(int i=0;i<14;i++){vec4 l=uLamp[i];if(l.w<=0.)continue;vec3 d=l.xyz-P;float r2=dot(d,d);if(r2>260.)continue;d*=inversesqrt(r2);float k=l.w/(r2+.05)*smoothstep(260.,120.,r2)*max((dot(N,d)+wrap)/(1.+wrap),0.);c+=uLampC*k;Ld+=d*k;}return c;}
 /* diffuse + GGX highlight + light through thin things (trans) */

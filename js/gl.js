@@ -95,6 +95,8 @@ export function tex(w, h, fmt, o = {}) {
   const an = o.mip && o.aniso && gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   return t;
 }
+/* a drawing surface that borrows the depth of another */
+export function overlay(w, h, fmt, depth) { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); const c = tex(w, h, fmt, { nearest: true }); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0); return { f, w, h, c, rb: [] }; }
 export function target(w, h, o = {}) {
   const f = gl.createFramebuffer(), r = { f, w, h, rb: [] }; gl.bindFramebuffer(gl.FRAMEBUFFER, f);
   const rb = (fmt, at) => { const b = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, b); o.ms ? gl.renderbufferStorageMultisample(gl.RENDERBUFFER, o.ms, fmt, w, h) : gl.renderbufferStorage(gl.RENDERBUFFER, fmt, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, b); r.rb.push(b); };

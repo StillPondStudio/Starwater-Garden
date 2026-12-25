@@ -27,7 +27,7 @@ function setDay(day) { const p = laParts(ms), h = day ? 10.5 : 22.6; let t = laT
 
 /* ---------- places to go ---------- */
 function travel(p) { pop(''); if (trip) return; trip = { p, k: 0, T: calm ? .5 : 1.5 }; target = null; cv.focus({ preventScroll: true }); }
-function tripStep(dt) { trip.k += dt / trip.T; E.fade = Math.min(1, Math.abs(trip.k - .5) * 2.6 - .3 < 0 ? 0 : Math.abs(trip.k - .5) * 2.6 - .3); if (trip.k >= .5 && !trip.done) { const p = trip.p; Object.assign(you, { x: p.at[0], z: p.at[1], y: floorAt(p.at[0], p.at[1]), vx: 0, vz: 0, vy: 0, turn: 0, yaw: p.yaw * RAD, pitch: p.pitch * RAD, ground: true, crouch: false }); trip.done = true; } if (trip.k >= 1) { hereId = trip.p.id; tip(`${trip.p.name}.`, 3); trip = null; E.fade = 1; } }
+function tripStep(dt) { trip.k += dt / trip.T; E.fade = Math.min(1, Math.abs(trip.k - .5) * 2.6 - .3 < 0 ? 0 : Math.abs(trip.k - .5) * 2.6 - .3); if (trip.k >= .5 && !trip.done) { const p = trip.p; Object.assign(you, { x: p.at[0], z: p.at[1], y: floorAt(p.at[0], p.at[1]), vx: 0, vz: 0, vy: 0, turn: 0, yaw: p.yaw * RAD, pitch: p.pitch * RAD, ground: true, crouch: false }); E.cut = trip.done = true; } if (trip.k >= 1) { hereId = trip.p.id; tip(`${trip.p.name}.`, 3); trip = null; E.fade = 1; } }
 let hereId = 'pond'; const here = () => { let b = null, bd = 17; for (const p of PLACES) { const d = Math.hypot(p.at[0] - you.x, p.at[1] - you.z); if (d < bd) { bd = d; b = p; } } return b; };
 
 /* ---------- what is under the pointer ---------- */
@@ -96,37 +96,46 @@ cv.addEventListener('pointerenter', grab); cv.addEventListener('pointermove', gr
 function focus_(dt) { if (!running || coarse) return; fT += dt; if (fT < 1) return; fT = 0; if (!document.hasFocus() && wakeT > 2) tip('Click the garden once to use the arrow keys.', 1.6); }
 
 /* ---------- keep it smooth ---------- */
-/* The steps of detail, lightest first: which detail, and how sharp. It steps down when frames really take too long, and back up when there is time to spare.
-   A browser saving power may hold every page to 30 frames a second; drawing less does not make that any quicker, so then the detail is given back. */
-const STEPS = [[0, .5], [0, .7], [0, .88], [1, .82], [1, 1], [2, .85], [2, 1], [3, 1]], NAME = ['Low', 'Medium', 'High', 'Best'];
-const perf = { auto: true, at: coarse ? 2 : 4, top: coarse ? 4 : 6, cap: 9, wait: 1.5, f: [], sum: 0, long: 0, good: 0, bad: 0, limit: 0, test: null, raised: false, known: false, again: 0, back: 40 };
-let base = 1, fit = 1, due = 0; const budget = () => coarse ? .7e6 : [.75e6, 1.25e6, 2.0e6, 3.2e6][Math.max(E.q, perf.auto ? 1 : 0)];
-function size() { const d = Math.min(devicePixelRatio || 1, 1.5), w = Math.max(2, Math.round(innerWidth * d)), h = Math.max(2, Math.round(innerHeight * d)); base = Math.min(1, Math.sqrt(budget() / (w * h))); E.scale = base * fit; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } E.resize(w, h); perf.f.length = perf.sum = 0; perf.wait = Math.max(perf.wait, .5); }
-function stepTo(i) { perf.at = clamp(i, 0, STEPS.length - 1); [E.q, fit] = STEPS[perf.at]; perf.good = perf.bad = 0; size(); if (gl.getError() === gl.OUT_OF_MEMORY && perf.at > 0) { perf.top = perf.at - 1; stepTo(perf.at - 1); } }
+/* The steps of detail, lightest first: which detail, how many points are drawn afresh each frame, and how large the finished picture may be (both in millions).
+   However few are drawn, a dozen or two frames settle into the full-size picture, so a slower machine gives up some richness, not sharpness. It steps down when frames really take
+   too long, and back up when there is time to spare. A browser saving power may hold every page to 30 frames a second; drawing less does not make that any quicker, so then the detail is given back. */
+const STEPS = [[0, .2, 1.3], [0, .26, 2.2], [0, .38, 2.2], [1, .48, 3], [1, .66, 3], [1, .9, 3], [2, .95, 4.6], [2, 1.3, 4.6], [2, 1.8, 4.6], [3, 2, 8.4], [3, 3.2, 8.4]], NAME = ['Low', 'Medium', 'High', 'Best'], PICK = [2, 5, 8, 10];
+const perf = { auto: true, at: coarse ? 2 : 4, top: coarse ? 6 : 8, cap: 99, wait: 1.5, f: [], sum: 0, long: 0, good: 0, bad: 0, limit: 0, test: null, raised: false, known: false, again: 0, back: 40 };
+let due = 0;
+function size() {
+  const [q, draw, show] = STEPS[perf.at], d = Math.min(devicePixelRatio || 1, 2, Math.sqrt(show * 1e6 / (innerWidth * innerHeight))), w = Math.max(2, Math.round(innerWidth * d)), h = Math.max(2, Math.round(innerHeight * d)), fresh = cv.width !== w || cv.height !== h;
+  if (fresh) { cv.width = w; cv.height = h; } E.q = q; E.scale = Math.min(1, Math.sqrt(draw * 1e6 / (w * h))); E.resize(w, h); perf.f.length = perf.sum = 0; perf.wait = Math.max(perf.wait, .5); return fresh;
+}
+/* a canvas goes blank when its size changes, so then the view is drawn again at once */
+function stepTo(i) { perf.at = clamp(i, 0, STEPS.length - 1); perf.good = perf.bad = 0; if (size() && E.cam) E.render(you, A, cv.width, cv.height); if (gl.getError() === gl.OUT_OF_MEMORY && perf.at > 0) { perf.top = perf.at - 1; stepTo(perf.at - 1); } }
 function tune(dt) {
   /* loading, a trip, a change of light or a tab left in the background say nothing about the machine */
   if (document.hidden || to || due || trip) { perf.f.length = perf.sum = 0; perf.wait = Math.max(perf.wait, .4); return; }
   if (dt > .3) { if (++perf.long < 5) { perf.wait = Math.max(perf.wait, .4); return; } } else perf.long = 0; if ((perf.wait -= dt) > 0) return;
   perf.f.push(dt * 1000); perf.sum += dt; if (perf.sum < 1 || perf.f.length < 6) return;
   const L = perf.f.sort((a, b) => a - b), n = Math.max(1, Math.ceil(L.length * .88)); let m = 0; for (let i = 0; i < n; i++) m += L[i] / n; const even = L[n - 1] - L[L.length * .1 | 0] < 4; perf.f = []; perf.sum = 0;
-  $('fps').textContent = `${NAME[E.q]}, ${Math.round(1000 / m)} fps`; if (!perf.auto) return; perf.again += 1; if (perf.again > perf.back) { perf.again = 0; perf.cap = 9; }
+  $('fps').textContent = `${NAME[E.q]}, ${Math.round(1000 / m)} fps`; if (!perf.auto) return; perf.again += 1; if (perf.again > perf.back) { perf.again = 0; perf.cap = 99; }
   if (perf.limit && m < perf.limit * .8) perf.limit = 0; const slow = m > Math.max(23, perf.limit * 1.18), quick = m < Math.max(19, perf.limit * 1.08);
   if (slow) {
     perf.good = 0; if (perf.raised) { /* one step too many: go back, and leave it a good while before trying again */ perf.raised = false; perf.cap = perf.at - 1; perf.again = 0; perf.back = Math.min(150, perf.back * 1.6); stepTo(perf.at - 1); return; }
-    if (++perf.bad < 2 && m < 70) return; if (!perf.test) perf.test = { from: perf.at, m }; const t = perf.test;
-    if (perf.at > 0) { stepTo(even && m > 30 && m < 37 && perf.at === t.from && !perf.known ? 0 : perf.at - (m > 45 ? 3 : 1)); return; }
-    if (m > t.m * .88 && m < 60 && t.from > 0) { perf.limit = m; perf.test = null; stepTo(t.from); } return;
+    if (++perf.bad < 2 && m < 70) return; if (!perf.test) perf.test = { from: perf.at, m, low: 99 }; const t = perf.test; t.low = Math.min(t.low, perf.at);
+    /* about as light as it gets, and no quicker for it: something else is holding the pace, so the detail is given back */
+    if (perf.at <= 1 && t.from > 1 && m > t.m * .88 && m < 60) { perf.limit = m; perf.test = null; stepTo(t.from); return; }
+    if (even && m > 30 && m < 37 && perf.at === t.from && perf.at > 1 && !perf.known) { t.leap = true; stepTo(1); } else if (perf.at > 0) stepTo(perf.at - (m > 45 ? 3 : 1)); return;
   }
-  perf.bad = 0; if (perf.test) { /* that helped, so it was the drawing: settle just below where it was slow */ const t = perf.test; perf.test = null; perf.known = true; perf.cap = Math.min(perf.cap, Math.max(0, t.from - 1)); perf.again = 0; if (perf.at < t.from - 1 && t.m < 37) { stepTo(t.from - 1); return; } }
-  if (quick && ++perf.good >= 2) { if (perf.raised) perf.back = 40; perf.raised = false; const top = perf.top + (!coarse && perf.at === 6 && m < 11.5 ? 1 : 0); if (perf.at < Math.min(top, perf.cap)) { stepTo(perf.at + 1); perf.raised = true; } }
+  /* that helped, so it was the drawing. After a leap to the bottom, settle just below where it was slow. Any level not yet seen to be slow may be tried again */
+  perf.bad = 0; if (perf.test) { const t = perf.test; perf.test = null; perf.known = true; perf.again = 0; const leap = t.leap && perf.at < t.from - 1; perf.cap = Math.min(perf.cap, Math.max(0, t.low - 1)); if (leap) { stepTo(t.from - 1); return; } }
+  if (quick && ++perf.good >= 2) { if (perf.raised) perf.back = 40; perf.raised = false; const top = perf.top + (!coarse && m < 11.5 ? 2 : 0); if (perf.at < Math.min(top, perf.cap)) { stepTo(perf.at + 1); perf.raised = true; } }
 }
 
+/* the still picture dissolves into the living one once enough frames have settled behind it to match */
+let readyAt = 0, seen = 0; function reveal() { const s = $('still'); cv.classList.add('on'); if (s) { s.classList.add('go'); setTimeout(() => s.remove(), 1800); } }
 let prev = 0, ambT = 0;
 function frame(now) {
-  requestAnimationFrame(frame); if (lost) return; if (due && now > due) { due = 0; size(); } const raw = Math.min((now - prev) / 1000 || .016, .5), dt = Math.min(raw, .05); prev = now; /* on a slow machine you still walk at walking pace */ if (running) for (let r = Math.min(raw, .5) - dt; r > .002; r -= .05) walk(Math.min(r, .05)); tick(dt); tune(raw); focus_(raw);
+  requestAnimationFrame(frame); if (lost) return; if (due && now > due) { due = 0; size(); } const raw = Math.min((now - prev) / 1000 || .016, .5), dt = Math.min(raw, .05); prev = now; /* on a slow machine you still walk at walking pace */ if (running) for (let r = Math.min(raw, .5) - dt; r > .002; r -= .05) walk(Math.min(r, .05)); tick(dt); tune(raw); focus_(raw); if (seen >= 0 && (++seen > 20 || now - readyAt > 1200)) { seen = -1; reveal(); }
 }
 function tick(dt) {
-  const e = E.env; if (to) { to.k += dt / to.T; if (to.cut) { E.fade = to.k < .5 ? 1 - to.k * 2 : to.k * 2 - 1; if (to.k >= .5 && !to.done) { ms = to.b; to.done = true; } if (to.k >= 1) { to = null; E.fade = 1; } } else { const k = clamp(to.k, 0, 1), s = k * k * (3 - 2 * k); ms = lerp(to.a, to.b, s); if (k >= 1) to = null; } } else ms += dt * 1000 * (flow ? 90 : 1);
+  const e = E.env; if (to) { to.k += dt / to.T; if (to.cut) { E.fade = to.k < .5 ? 1 - to.k * 2 : to.k * 2 - 1; if (to.k >= .5 && !to.done) { ms = to.b; E.cut = to.done = true; } if (to.k >= 1) { to = null; E.fade = 1; } } else { const k = clamp(to.k, 0, 1), s = k * k * (3 - 2 * k); ms = lerp(to.a, to.b, s); if (k >= 1) to = null; } } else ms += dt * 1000 * (flow ? 90 : 1);
   if (trip) tripStep(dt); e.set(ms); e.step(dt); if (running) walk(dt); else { ambT += dt; you.eye = [you.x, floorAt(you.x, you.z) + 1.62, you.z]; }
   if (pet) { const h = A.hit(...ray(pet.q.x, pet.q.y)); if (h && h.a === pet.h.a && h.t < 2.8) { const mv = sub(h.rest, pet.h.rest); A.stroke(h, mv, dt); pet.h = h; if (Math.random() < dt * 5 && len(mv) > .001) S.puff(null, 3800, .5, .16, .012); if (pet.said !== mood(h.a)) { pet.said = mood(h.a); told.add(h.a.kind + pet.said); tip(`${cap(NAMES[h.a.kind])} ${pet.said}.`, 2.4); } } }
   A.step(dt, you, E); for (const ev of A.events) { if (ev.t === 'splash') { const big = ev.k === 'apple' || ev.k === 'pebble'; if (big) S.one(ev.k === 'apple' ? 'splash1' : 'plop' + (1 + Math.random() * 3 | 0), ev.p, clamp(ev.v / 5, .25, 1), .9 + Math.random() * .25); else if (Math.random() < .35) S.one('plop2', ev.p, .10, 1.8 + Math.random() * .6); if (ev.k === 'pebble') A.scare(ev.p[0], ev.p[2]); } else if (ev.t === 'gulp') S.one('plop' + (1 + Math.random() * 3 | 0), ev.p, .30, .75 + Math.random() * .2); else if (ev.t === 'thud') { if (surfaceAt(ev.p[0], ev.p[2]) === 'water') S.one('plop' + (1 + Math.random() * 3 | 0), ev.p, .4, 1 + Math.random() * .3); else S.puff(ev.p, 260, 1.2, .10, .5); } else if (ev.t === 'ate') { if (ev.a.kind !== 'duck') { S.crunch(ev.a.headPos()); tip(`${cap(NAMES[ev.a.kind])} ${mood(ev.a)}.`); save(); } } } A.events.length = 0;
@@ -159,10 +168,14 @@ async function boot() {
   $('time').oninput = e => { drag = true; to = null; const p = laParts(ms), v = +e.target.value; ms = laTime(p.year, p.month, p.day, Math.min(v, 23.98)); }; $('time').onchange = () => { drag = false; };
   $('eye').onclick = e => { const b = e.target.closest('button'); if (!b) return; E.env.long = +b.dataset.v; $('eye').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('eyeN').textContent = E.env.long ? "As a camera would gather it, with the galaxy's color." : 'As your own eyes would see it: silvery, soft, nearly without color.'; };
   const bind = (id, v, f) => { $(id).value = v; $(id).oninput = e => { f(+e.target.value); mem.set(id, +e.target.value); }; }; bind('pace', rate = mem.get('pace', 1), v => rate = v); bind('mist', E.mist, v => E.mist = v); bind('wind', E.env.windBase, v => E.env.windBase = v); const wakeS = () => { if (!S.on && S.ctx) mute(); }; bind('vol', S.vol, v => { S.setVol(v); wakeS(); }); bind('mus', S.mv, v => { S.setMusic(v); wakeS(); });
-  const det = v => { perf.auto = v < 0; if (v >= 0) { E.q = v; fit = 1; size(); } else { perf.cap = 9; perf.test = null; stepTo(perf.at); } $('det').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === v)); }; det(mem.get('det', -1)); $('det').onclick = e => { const b = e.target.closest('button'); if (b) { det(+b.dataset.v); mem.set('det', +b.dataset.v); } };
+  const det = v => { perf.auto = v < 0; perf.cap = 99; perf.test = null; stepTo(v < 0 ? Math.min(perf.at, perf.top) : PICK[v]); $('det').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === v)); }; det(mem.get('det', -1)); $('det').onclick = e => { const b = e.target.closest('button'); if (b) { det(+b.dataset.v); mem.set('det', +b.dataset.v); } };
   if (coarse) $('how').textContent = 'Drag on the left to walk, on the right to look. Tap to toss or touch.'; $('enter').textContent = 'Growing the garden: light'; let made = 0; E.initDepth(); for (const q of Prog.all) { if (!q.ready) { q.finish(); if (++made % 4 === 0) await pause(); } }
-  tick(.016); { const keep = E.scale, now = ms; E.scale = .12; E.resize(cv.width, cv.height); const see = p => E.render({ eye: [p.at[0], floorAt(p.at[0], p.at[1]) + 1.62, p.at[1]], yaw: p.yaw * RAD, pitch: p.pitch * RAD }, A, cv.width, cv.height); for (const p of PLACES) { const t0 = performance.now(); see(p); gl.finish(); if (performance.now() - t0 > 700) break; await pause(); } const d = laParts(ms); E.env.set(laTime(d.year, d.month, d.day, 10.5)); see(PLACES[0]); gl.finish(); E.env.set(now); E.scale = keep; E.resize(cv.width, cv.height); }
-  tick(.016); gl.finish(); { const x = gl.getExtension('WEBGL_debug_renderer_info'), g = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; if (/swiftshader|llvmpipe|basic render|software/i.test(g)) $('how').textContent = 'This browser is not using your graphics card, so the garden will be slow and soft. Look for "Use graphics acceleration" in its settings.'; } $('enter').textContent = 'Walk in'; $('enter').disabled = false;
+  /* everything is tried once out of sight, and small, so that nothing has to be prepared while you walk. A picture of this very view stands in front until the garden is ready */
+  const wait = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); };
+  tick(.016); wait(); { const keep = E.scale, now = ms; E.scale = .12; E.resize(cv.width, cv.height); const see = p => { E.cut = true; E.render({ eye: [p.at[0], floorAt(p.at[0], p.at[1]) + 1.62, p.at[1]], yaw: p.yaw * RAD, pitch: p.pitch * RAD }, A, cv.width, cv.height); wait(); }; for (const p of PLACES) { const t0 = performance.now(); see(p); await pause(); if (performance.now() - t0 > 700) break; } const d = laParts(ms); E.env.set(laTime(d.year, d.month, d.day, 10.5)); see(PLACES[0]); E.env.set(now); E.scale = keep; E.resize(cv.width, cv.height); E.cut = true; }
+  /* a first guess at what this machine can manage, so that it starts near the right step */
+  tick(.016); tick(.016); wait(); if (perf.auto) { const t0 = performance.now(); tick(.016); tick(.016); wait(); const c = (performance.now() - t0) / 2, i = [80, 50, 32, 22, 16, 12, 9].findIndex(v => c > v); stepTo(Math.min(Math.max(0, (i < 0 ? 7 : i) - (coarse ? 2 : 0)), perf.top)); }
+  { const x = gl.getExtension('WEBGL_debug_renderer_info'), g = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; if (/swiftshader|llvmpipe|basic render|software/i.test(g)) $('how').textContent = 'This browser is not using your graphics card, so the garden will move slowly. Look for "Use graphics acceleration" in its settings.'; } $('enter').textContent = 'Walk in'; $('enter').disabled = false; readyAt = performance.now();
   $('enter').onclick = () => { $('start').classList.add('go'); setTimeout(() => { $('start').hidden = true; }, calm ? 0 : 1100); $('top').hidden = $('bot').hidden = $('pad').hidden = false; running = true; cv.focus({ preventScroll: true }); S.start().then(() => { if (mem.get('mute', false)) mute(); }); tip('The map button takes you to the lake, the waterfall and more.', 6); wakeT = 12; prev = performance.now(); perf.wait = 1.2; perf.f.length = perf.sum = 0; };
   prev = performance.now(); requestAnimationFrame(frame); window.garden = { frame, fitNow: () => [E.scale, E.q, E.w, E.h], E, A, you, tick, use, ray, travel, PLACES, streamAt, floorAt, goTo, setDay, S, get ms() { return ms; }, set ms(v) { ms = v; to = null; }, set tool(t) { pick(t); }, set run(v) { running = v; } }; setInterval(save, 20000);
 }

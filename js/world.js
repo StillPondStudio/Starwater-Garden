@@ -22,8 +22,8 @@ export class World {
     yield 'Stone and wood';
 
     this.pGround = new Prog('ground', `in vec3 aPos;in vec3 aNor;in vec4 iA;out vec3 vP;out vec3 vN;uniform mat4 uVP;uniform sampler2D uHt;uniform float uTile;float ht(vec2 p){vec2 h=textureLod(uHt,p/256.+.5,0.).rg;return h.r+h.g;}void main(){if(uTile>.5){vec2 p=iA.xy+aPos.xz*iA.z;float e=max(.32,iA.w*.6);vP=vec3(p.x,ht(p)-aPos.y*(.25+iA.w*.5),p.y);vN=normalize(vec3(ht(p-vec2(e,0))-ht(p+vec2(e,0)),2.*e,ht(p-vec2(0,e))-ht(p+vec2(0,e))));}else{vP=aPos;vN=aNor;}gl_Position=uVP*vec4(vP,1.);}`, `${HASH}${SKYUV}${LIGHT}${BUMP}
-in vec3 vP;in vec3 vN;out vec4 o;uniform sampler2D uMap;uniform float uCaus;uniform vec4 uPush[10];
-vec4 mp(vec2 p){return texture(uMap,p/256.+.5);}
+in vec3 vP;in vec3 vN;out vec4 o;uniform sampler2D uMap;uniform float uCaus,uQuick;uniform vec4 uPush[10];
+vec4 mp(vec2 p){return textureLod(uMap,p/256.+.5,0.);}
 /* cells: nearest distance, gap to the next cell, cell centre */
 vec4 cells(vec2 p,out vec2 ctr){vec2 g=floor(p),f=p-g;float a=9.,b=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 q=vec2(i,j);vec2 r=q+.12+.76*h22(ivec2(g+q))-f;float d=dot(r,r);if(d<a){b=a;a=d;ctr=g+f+r;}else if(d<b)b=d;}return vec4(sqrt(a),sqrt(b)-sqrt(a),0.,0.);}
 float caust(vec2 p,float t){vec2 q=mod(p*1.9,6.2831)-250.,i=q;float c=1.;for(int n=0;n<4;n++){float s=t*(1.-(3.5/float(n+1)));i=q+vec2(cos(s-i.x)+sin(s+i.y),sin(s-i.y)+cos(s+i.x));c+=1./length(vec2(q.x/(sin(i.x+s)/.005),q.y/(cos(i.y+s)/.005)));}c/=4.;c=1.17-pow(c,1.4);return pow(abs(c),8.);}
@@ -60,7 +60,9 @@ void main(){if(uClip>-90.&&vP.y<uClip)discard;
  float steep=smoothstep(.80,.58,normalize(vN).y)*(1.-smoothstep(110.,125.,length(p)));if(steep>0.){float r1=fbm3(vP*vec3(.9,2.6,.9),5),r2=n3(vP*vec3(7.,16.,7.)),r3=n3(vP*31.);vec3 rk=mix(vec3(.080,.079,.070),vec3(.232,.226,.202),r1)*(.55+.6*r2)*(.8+.4*r3);rk=mix(rk,vec3(.032,.056,.016)*(.6+r2),smoothstep(.52,.70,n3(vP*1.3+4.)*.7+r2*.35));alb=mix(alb,rk,steep);rough=mix(rough,.72,steep);ao*=mix(1.,.40+.85*r1,steep);if(dist<80.){vec3 w=vP+(vec3(n3(vP*1.1),n3(vP*1.1+9.),n3(vP*1.1+17.))-.5)*.42;w.y+=w.z*.16;vec4 A=blocks(w*vec3(.62,1.15,.62)),B=blocks(w*vec3(1.7,2.9,1.7)+5.);float fd=smoothstep(80.,30.,dist);vec3 tl=A.xyz*vec3(.50,.55,.50)+B.xyz*vec3(.36,.38,.36);tl+=(vec3(r3,n3(vP*31.+7.),n3(vP*31.+13.))-.5)*.34*smoothstep(20.,6.,dist);tl-=N*dot(tl,N);N=normalize(N+tl*steep*fd);float jw=n3(vP*2.1+3.);float j=mix(1.,smoothstep(.0,.05+.09*jw,A.w),.55+.45*jw)*mix(1.,smoothstep(.0,.13,B.w),.75*smoothstep(.35,.7,jw));alb*=mix(1.,(.34+.66*j)*(.86+.22*A.x+.12*B.y),steep*fd);ao*=mix(1.,.45+.55*j,steep*fd);}}
  /* wooded hills */
  float hill=smoothstep(116.,150.,length(p));if(hill>0.){float t1=fbm3(vec3(p*.055,4.),5),t2=n3(vec3(p*.45,2.));vec3 w=mix(vec3(.010,.020,.008),vec3(.040,.056,.020),t2*t1*1.9);alb=mix(alb,mix(w,vec3(.075,.078,.034),smoothstep(.60,.74,t1)),hill);}
- if(dist<24.){float e=max(.006,dist*.0016);float h0=relief(p,pd,sd,shd),hx=relief(p+vec2(e,0),pd,sd,shd),hz=relief(p+vec2(0,e),pd,sd,shd);vec2 gr=clamp(vec2(hx-h0,hz-h0)/e,-1.6,1.6)*smoothstep(24.,7.,dist)*.85;N=normalize(N-vec3(gr.x,0.,gr.y));}
+ /* the lighter levels look at the relief once and take its slope from the points beside this one; settling evens out what that leaves rough */
+ float h0=0.;if(dist<24.)h0=relief(p,pd,sd,shd);vec2 hd=vec2(dFdx(h0),dFdy(h0));vec4 pq=vec4(dFdx(p),dFdy(p));
+ if(dist<24.){vec2 gr;if(uQuick>.5){float dt=pq.x*pq.w-pq.y*pq.z;gr=vec2(hd.x*pq.w-hd.y*pq.y,hd.y*pq.x-hd.x*pq.z)*sign(dt)/max(abs(dt),1e-9);}else{float e=max(.006,dist*.0016);gr=vec2(relief(p+vec2(e,0),pd,sd,shd)-h0,relief(p+vec2(0,e),pd,sd,shd)-h0)/e;}gr=clamp(gr,-1.6,1.6)*smoothstep(24.,7.,dist)*.85;N=normalize(N-vec3(gr.x,0.,gr.y));}
  else if(hill>0.){float e=1.2;float h0=fbm3(vec3(p*.33,2.),3),hx=fbm3(vec3((p+vec2(e,0))*.33,2.),3),hz=fbm3(vec3((p+vec2(0,e))*.33,2.),3);N=normalize(N-vec3(hx-h0,0.,hz-h0)*3.2*hill);}
  float sh=shadowAt(vP,normalize(vN));ao*=1.-.5*shd*(1.-hill);for(int i=1;i<10;i++){vec4 u=uPush[i];if(u.w<=0.)continue;float q=length(p-u.xz)/(u.w*1.7);ao*=1.-.62*exp(-q*q);}
  vec3 col=lit(vP,N,alb,rough,ao,vec3(0),sh);

@@ -39,7 +39,7 @@ function grow(kind, seed, low) {
   const tilt = (d, a, az) => { const u = Math.abs(d[1]) > .95 ? [1, 0, 0] : norm(cross(d, [0, 1, 0])), v = cross(d, u), s = Math.sin(a); return norm(add(mul(d, Math.cos(a)), add(mul(u, Math.cos(az) * s), mul(v, Math.sin(az) * s)))); };
   const limb = (p, d, r, l, n, wig, trop, taper, sides) => { const P = [p], Q = [r], D = [d]; for (let i = 1; i <= n; i++) { d = norm(add(d, [rnd() * wig, rnd() * wig * .6 + trop, rnd() * wig])); p = mad(p, d, l / n); P.push(p); Q.push(r * lerp(1, taper, i / n)); D.push(d); } const bf = (i, s, len_, rr) => [s, len_, rr, 0]; if (sides) B.tube(P, Q, sides, jt, bf); if (sides >= 5) B2.tube(P, Q, Math.max(4, sides * .6 | 0), jt, bf); return { P, Q, D, end: p, dir: d }; };
   /* card: centre, up direction, size, atlas cell, sway */
-  const card = (c, up, sx, sy, cell, hang = 0, face) => L.push({ c, up, sx, sy, cell, hang, face, r: R(), j: jt });
+  const card = (c, up, sx, sy, cell, hang = 0, face, end = 0) => L.push({ c, up, sx, sy, cell, hang, face, end, r: R(), j: jt });
   if (kind === 0) {
     const rec = (p, d, r, l, lev) => {
       if (lev === 0) jt = [0, 0, 0, 0]; const mine = lev === 2 ? joint(p) : jt;
@@ -54,7 +54,7 @@ function grow(kind, seed, low) {
   } else if (kind === 2) {
     const tips = []; const rec = (p, d, r, l, lev) => { if (lev === 0) jt = [0, 0, 0, 0]; const mine = lev === 1 ? joint(p) : jt; const b = limb(p, d, r, l, 6, [.07, .15, .2, .22][lev], [.05, lev === 1 ? .015 : -.05, -.12, -.16][lev], .55, [12, 8, 5, 3][lev]); if (lev >= 2) for (let i = 1; i < b.P.length; i++) tips.push([...b.P[i], jt]); if (lev === 3) return; const n = [5, 5, 4][lev], az = R() * 6.28; for (let i = 0; i < n; i++) { jt = mine; const q = lev === 0 ? 5 + (i > 2 ? 0 : 1) : 2 + (i % 5); rec(b.P[Math.min(q, 6)], tilt(b.D[Math.min(q, 6)], (lev === 0 ? .72 : .75) * (.7 + R() * .6), az + i * 2.4), b.Q[Math.min(q, 6)] * .62, [2.3, 1.55, .95][lev] * (.8 + R() * .4), lev + 1); } };
     rec([0, -.15, 0], [-.10, 1, .02], .34, 2.5, 0);
-    for (const t of tips) { jt = t[3]; const k = low ? 1 : 2; for (let j = 0; j < k; j++) { const drop = Math.min(t[1] - .35, 1.1 + R() * 2.3); if (drop < .5) continue; const a = R() * 6.28, n = Math.ceil(drop / .8); for (let i = 0; i < n; i++) { const h = drop / n; card([t[0] + rnd() * .16 * (j + .4), t[1] - h * (i + .5), t[2] + rnd() * .16 * (j + .4)], [0, 1, 0], .15 + R() * .05, h * .56, 2, h * (i + .5), a); } } }
+    for (const t of tips) { jt = t[3]; const k = low ? 1 : 2; for (let j = 0; j < k; j++) { const drop = Math.min(t[1] - .35, 1.1 + R() * 2.3); if (drop < .5) continue; const a = R() * 6.28, n = Math.ceil(drop / .8); for (let i = 0; i < n; i++) { const h = drop / n; card([t[0] + rnd() * .16 * (j + .4), t[1] - h * (i + .5), t[2] + rnd() * .16 * (j + .4)], [0, 1, 0], .15 + R() * .05, h * .56, 2, h * (i + .5), a, i === n - 1 ? 1 : 0); } } }
   } else if (kind === 4) {
     /* bamboo: a clump of culms, each a hollow cane that arches over under its own leaves */
     for (let c = 0; c < (low ? 7 : 10); c++) { const a = R() * 6.28, r = .12 + Math.sqrt(R()) * .72, x = Math.cos(a) * r, z = Math.sin(a) * r, H = 6.2 + R() * 3.6, rr = .028 + R() * .022, arch = .5 + R() * 1.3, az = a + rnd() * .7; joint([x, 0, z]); const P = [], Q = []; for (let i = 0; i <= 9; i++) { const t = i / 9; P.push([x + Math.cos(az) * arch * t ** 2.6, -.08 + H * (t - .10 * t ** 4 * arch), z + Math.sin(az) * arch * t ** 2.6]); Q.push(rr * (1 - .72 * t * t)); } const bf = (i, s, l, r_) => [s, l, r_, 0]; B.tube(P, Q, 7, jt, bf); B2.tube(P, Q, 4, jt, bf);
@@ -68,7 +68,7 @@ function grow(kind, seed, low) {
   const G = new Geo(), JB = [], UP = []; for (const l of L) {
     const o = [(l.c[0] - c[0]) / rad, (l.c[1] - c[1]) / ry, (l.c[2] - c[2]) / rad], out = norm(add(o, [0, .25, 0])), dd = clamp(len(o), 0, 1.2), ao = clamp(.18 + .82 * Math.pow(dd, 1.7), 0, 1) * (kind === 3 ? clamp(.35 + Math.hypot(l.c[0], l.c[2]) * .7, 0, 1) : 1);
     let up = l.up, side; if (l.cell === 2) side = [Math.cos(l.face), 0, Math.sin(l.face)]; else if (l.face === 'flat') side = norm(cross(up, [rnd() * .35, 1, rnd() * .35])); else side = perp(up); const n = norm(cross(side, up)), nn = norm(add(mul(out, .8), mul(n, dot(n, out) < 0 ? -.55 : .55)));
-    const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const f = add(mul(side, i * l.sx), mul(up, j * l.sy)); JB.push(...l.j); UP.push(up[0], up[1], up[2], l.sy); return G.v(l.c, nn, [(l.cell + .5 + i * .49) / 5, l.cell === 2 ? .5 - j * .5 : .5 - j * .495, l.r, ao], [f[0], f[1], f[2], l.hang]); }); G.quad(...q); }
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const f = add(mul(side, i * l.sx), mul(up, j * l.sy)); JB.push(...l.j); UP.push(up[0], up[1], up[2], l.sy); return G.v(l.c, nn, [(l.cell + .5 + i * .49) / 5 + l.end, l.cell === 2 ? .5 - j * .5 : .5 - j * .495, l.r, ao], [f[0], f[1], f[2], l.hang]); }); G.quad(...q); }
   return { bark: B.mesh(), bark2: B2.mesh(), leaf: new Mesh({ pos: G.pos, nor: G.nor, a: G.a, b: G.b, bone: JB, wgt: UP, idx: G.idx }), cards: L.length, H: top + .4, rad, kind };
 }
 
@@ -105,10 +105,12 @@ in vec3 vP;in vec3 vN;in vec4 vB;in float vK;out vec4 o;void main(){if(uClip>-90
  /* willow strands swing like chains: the bottom follows the top a moment later */
  if(hang){float h=aB.w+hf*(1.-2.*aA.y)*-1.;h=max(h,0.);vec2 wl=windAt(c.xz,uT-h*.42);float sl=length(wl);p.xz+=wl*(.05*h+.085*h*h)*(.8+.35*sin(uT*1.9-h*1.5+rnd*6.));p.xz+=vec2(-wl.y,wl.x)*.05*h*sin(uT*2.3-h*1.9+rnd*9.);p.y+=.035*h*h*sl*sl;}
  `;
-    this.pLeaf = new Prog('leaf', `${SKYUV}${LIGHT}${leafV}${SWAY}${BRANCH}out vec3 vP;out vec3 vN;out vec4 vA;out vec3 vL;out vec3 vAm;out float vK;out vec3 vT;out vec3 vU;uniform mat4 uVP;uniform float uH,uCard;void main(){${leafPos}vP=p;vN=turn(aNor);vT=sd;vU=upp;vA=vec4(aA.xyz,aA.w);vK=iB.z;vec3 Ld;vL=lampsD(p,vN,.75,Ld);vAm=amb(vN);gl_Position=uVP*vec4(p,1.);}`, `${HASH}${SKYUV}${LIGHT}
-in vec3 vP;in vec3 vN;in vec4 vA;in vec3 vL;in vec3 vAm;in float vK;in vec3 vT;in vec3 vU;out vec4 o;uniform sampler2D uAtlas,uAtlasN;uniform float uHard,uCell;void main(){if(uClip>-90.&&vP.y<uClip)discard;vec4 t=texture(uAtlas,vA.xy);float lod=max(log2(max(fwidth(vA.x)*5.,fwidth(vA.y))*uCell),0.);float al=t.a*(1.+.17*lod);if(uHard>.5){if(al<.42)discard;al=1.;}else{al=clamp((al-.42)/max(fwidth(al),.02)+.5,0.,1.);if(al<.02)discard;}
+    this.pLeaf = new Prog('leaf', `${SKYUV}${LIGHT}${leafV}${SWAY}${BRANCH}out vec3 vP;out vec3 vN;out vec4 vA;out vec3 vL;out vec3 vAm;out float vK;out vec3 vT;out vec3 vU;out vec3 vE;uniform mat4 uVP;uniform float uH,uCard;void main(){${leafPos}vP=p;vE=vec3(aB.w+hf*(2.*aA.y-1.),step(1.,aA.x),hang?1.:0.);vN=turn(aNor);vT=sd;vU=upp;vA=vec4(fract(aA.x),aA.yzw);vK=iB.z;vec3 Ld;vL=lampsD(p,vN,.75,Ld);vAm=amb(vN);gl_Position=uVP*vec4(p,1.);}`, `${HASH}${SKYUV}${LIGHT}
+in vec3 vP;in vec3 vN;in vec4 vA;in vec3 vL;in vec3 vAm;in float vK;in vec3 vT;in vec3 vU;in vec3 vE;out vec4 o;uniform sampler2D uAtlas,uAtlasN;uniform float uHard,uCell,uBias;void main(){if(uClip>-90.&&vP.y<uClip)discard;vec4 t=texture(uAtlas,vA.xy,uBias);float lod=max(log2(max(fwidth(vA.x)*5.,fwidth(vA.y))*uCell)+uBias,0.);float al=t.a*(1.+.17*lod);
+ if(vE.z>.5){/* five threads to a card, each starting and stopping at its own height */vec2 q=fract(sin(vec2(floor(vA.x*25.)*12.99+vA.z*78.2,floor(vA.x*25.)*39.35+vA.z*11.1))*43758.55);al*=smoothstep(0.,.24,vE.x-.95*q.x*q.x);if(vE.y>.5)al*=smoothstep(1.,.86,vA.y+.55*q.y);}
+if(uHard>.5){if(al<.42)discard;al=1.;}else{al=clamp((al-.42)/max(fwidth(al),.02)+.5,0.,1.);if(al<.02)discard;}
  vec3 c=t.rgb*t.rgb*(.75+.25*t.rgb);float cell=floor(vA.x*5.);float pink=smoothstep(.02,.10,t.r-t.g)*step(.9,cell)*step(cell,1.1);float hue=vK*.55+vA.z*.45;vec3 g=c*mix(vec3(.92,.86,.80),vec3(1.24,.96,.66),hue);if(cell>2.5&&cell<3.5)g=c*vec3(.86,.92,.92);if(cell>3.5)g=c*mix(vec3(.78,.86,.70),vec3(1.04,.98,.62),hue);{vec3 pk=c*vec3(.90,.80,.90);pk=mix(vec3(dot(pk,vec3(.33))),pk,.80);c=mix(g,pk,pink);}
- vec3 V=normalize(uCam-vP),T=normalize(vT),U=normalize(vU),Nc=normalize(cross(T,U));al*=smoothstep(.12,.36,abs(dot(Nc,V)));if(al<.02)discard;float face=dot(Nc,V)<0.?-1.:1.;Nc*=face;vec3 nm=texture(uAtlasN,vA.xy).rgb*2.-1.;float nk=smoothstep(5.,1.5,lod);vec3 Nl=normalize(T*nm.x+U*nm.y+Nc*max(nm.z,.15));vec3 Nw=normalize(vN);vec3 N=normalize(mix(Nw,Nl,.30+.38*nk));
+ vec3 V=normalize(uCam-vP),T=normalize(vT),U=normalize(vU),Nc=normalize(cross(T,U));al*=smoothstep(.12,.36,abs(dot(Nc,V)));if(al<.02)discard;float face=dot(Nc,V)<0.?-1.:1.;Nc*=face;vec3 nm=texture(uAtlasN,vA.xy,uBias).rgb*2.-1.;float nk=smoothstep(5.,1.5,lod);vec3 Nl=normalize(T*nm.x+U*nm.y+Nc*max(nm.z,.15));vec3 Nw=normalize(vN);vec3 N=normalize(mix(Nw,Nl,.30+.38*nk));
  /* the underside of a leaf is paler and matte */
  float under=step(face,0.)*(1.-pink);c=mix(c,mix(vec3(dot(c,vec3(.33))),c,.72)*1.28,under*.8);
  float sh=shadowAt(vP,Nw*.4);float ao=vA.w;float nl=dot(N,uLd);vec3 tr=mix(c*vec3(1.22,1.24,.36),c*vec3(.72,.70,.74),pink);
@@ -120,17 +122,17 @@ in vec3 vP;in vec3 vN;in vec4 vA;in vec3 vL;in vec3 vAm;in float vK;in vec3 vT;i
  float Fe=.04+.5*pow(1.-max(dot(Nl,V),0.),5.);r+=textureLod(uSky,skyUV(reflect(-V,Nl)),3.2).rgb*Fe*.55*wax*ao;
  o=vec4(r,al);}`);
     this.pBarkS = new Prog('barkS', `${SKYUV}${LIGHT}${barkV}${SWAY}${BRANCH}uniform mat4 uVP;uniform float uH;void main(){vec3 p=place(aPos);p+=sway(p,iA.xyz,uH*iA.w,1.)+limbMove(p,place(aA.xyz),aA.w);gl_Position=uVP*vec4(p,1.);}`, `void main(){}`);
-    this.pLeafS = new Prog('leafS', `${SKYUV}${LIGHT}${leafV}${SWAY}${BRANCH}out vec2 vT;uniform mat4 uVP;uniform float uH,uCard;void main(){${leafPos}vT=aA.xy;gl_Position=uVP*vec4(p,1.);}`, `in vec2 vT;uniform sampler2D uAtlas;void main(){if(texture(uAtlas,vT).a<.45)discard;}`);
+    this.pLeafS = new Prog('leafS', `${SKYUV}${LIGHT}${leafV}${SWAY}${BRANCH}out vec2 vT;uniform mat4 uVP;uniform float uH,uCard;void main(){${leafPos}vT=vec2(fract(aA.x),aA.y);gl_Position=uVP*vec4(p,1.);}`, `in vec2 vT;uniform sampler2D uAtlas;void main(){if(texture(uAtlas,vT).a<.45)discard;}`);
 
     /* grass blades: position comes from the blade's number, so none are stored */
     const seg = 4, gp = []; for (let i = 0; i < seg; i++) { const a = i / seg, b = (i + 1) / seg; if (i === seg - 1) gp.push(-1, a, 0, 1, a, 0, 0, 1, 0); else gp.push(-1, a, 0, 1, a, 0, 1, b, 0, -1, a, 0, 1, b, 0, -1, b, 0); } this.blade = new Mesh({ pos: gp }); this.blade3 = new Mesh({ pos: [-1, 0, 0, 1, 0, 0, 1, .55, 0, -1, 0, 0, 1, .55, 0, -1, .55, 0, -1, .55, 0, 1, .55, 0, 0, 1, 0] });
     this.pGrass = new Prog('grass', `${HASH}${SKYUV}${LIGHT}in vec3 aPos;out vec3 vC;uniform mat4 uVP;uniform sampler2D uMap,uHt;uniform vec2 uCtr;uniform float uS,uWid,uR0,uR1;uniform int uNs;uniform vec4 uPush[10];
 void main(){gl_Position=vec4(9.,9.,9.,1.);vC=vec3(0);int id=gl_InstanceID;ivec2 g=ivec2(id%uNs,id/uNs)-uNs/2+ivec2(floor(uCtr/uS));vec2 r=h22(g);vec2 p=(vec2(g)+r)*uS;if(max(abs(p.x),abs(p.y))>127.)return;float dc=distance(p,uCam.xz);if(dc>uR1||dc<uR0)return;
  vec2 r2=h22(g+71);if(uR0>.1&&dc<uR0+1.2&&r2.x>(dc-uR0)/1.2)return;if(r2.y<smoothstep(uR1*.72,uR1,dc))return;
- vec4 m=texture(uMap,p/256.+.5);float pd=m.x*4.,sd=(m.y-.5)*16.;if(sd<.30+.5*r2.x)return;float ed=smoothstep(.95,1.45,pd);if(r2.y>ed*(1.-m.z*.62)+.02)return;
+ vec4 m=textureLod(uMap,p/256.+.5,0.);float pd=m.x*4.,sd=(m.y-.5)*16.;if(sd<.30+.5*r2.x)return;float ed=smoothstep(.95,1.45,pd);if(r2.y>ed*(1.-m.z*.62)+.02)return;
  /* clumps share a height and a lean */
  vec2 q=p*1.5;ivec2 cb=ivec2(floor(q));vec2 cr=h22(cb+5);float big=n2(p*.33+7.);vec2 r3=h22(g+301);float h=mix(.105,.44,m.w*smoothstep(.25,.7,big+.2*cr.x))*(.55+.75*r3.x)*(.75+.5*cr.x)*(1.-.35*m.z)*mix(.6,1.,ed);
- float y=texture(uHt,p/256.+.5).r+texture(uHt,p/256.+.5).g;float a=r3.y*6.2831;float lean=(.25+.55*r2.x);vec2 dir=normalize(vec2(cos(a),sin(a))+.7*(cr-.5)*2.);
+ float y=textureLod(uHt,p/256.+.5,0.).r+textureLod(uHt,p/256.+.5,0.).g;float a=r3.y*6.2831;float lean=(.25+.55*r2.x);vec2 dir=normalize(vec2(cos(a),sin(a))+.7*(cr-.5)*2.);
  vec2 w=windAt(p,uT);float flex=clamp(h*3.2,.25,1.25);vec2 b=dir*lean*.55+w*flex*1.15+dir*sin(uT*(4.+3.*r3.x)+a)*length(w)*.12;
  for(int i=0;i<10;i++){vec4 u=uPush[i];if(u.w<=0.)continue;vec2 d=p-u.xz;float l=length(d);if(l<u.w)b+=d/(l+.01)*(1.-l/u.w)*2.2;}
  float bl=length(b);float t=aPos.y;/* a bent blade keeps its length */float up=1./sqrt(1.+bl*bl*.8);vec3 P=vec3(p.x,y-.015,p.y);vec2 bo=b*up;P.xz+=bo*h*t*t;P.y+=h*up*t*(1.+.28*bl*(1.-t));
@@ -259,15 +261,15 @@ void main(){int k=int(iB.x+.5),part=int(aA.x+.5);float sd=iB.z,R=iB.w,H=iA.w;flo
   drawGrass(F, cam, q, push) {
     const f = [cam.fwd[0], cam.fwd[2]], l = Math.hypot(f[0], f[1]) || 1, w = this.world, near = (n, s, r0, r1, wid, ahead, m) => { this.pGrass.set({ uNs: n, uS: s, uR0: r0, uR1: r1, uWid: wid, uCtr: [cam.eye[0] + f[0] / l * ahead, cam.eye[2] + f[1] / l * ahead] }); m.draw(n * n); };
     this.pGrass.use(F).set({ uMap: w.map, uHt: w.hTex, uPush: push }); gl.disable(gl.CULL_FACE);
-    const a = [130, 210, 300, 380][q], b = [110, 180, 270, 340][q], c = [90, 170, 260, 340][q], A = [3.6, 4.2, 4.8, 5.2][q], B = [9, 11, 13, 15][q], C = [16, 25, 34, 42][q];
+    const a = [130, 210, 300, 380][q], b = [110, 180, 270, 340][q], c = [112, 190, 268, 340][q], A = [3.6, 4.2, 4.8, 5.2][q], B = [9, 11, 13, 15][q], C = [20, 28, 35, 42][q];
     const sa = A * 1.62 / a, sb = B * 1.62 / b, sc = C * 1.6 / c, w0 = s => .0016 + .052 * s;
     near(a, sa, 0, A, w0(sa), A * .58, this.blade); near(b, sb, A - 1.2, B, w0(sb), B * .55, this.blade3); near(c, sc, B - 2, C, w0(sc), C * .52, this.blade3);
   }
   /* gather only the plants close enough to see; done again after every couple of metres walked */
   nearby(L, e, r, key, r0 = 0, fade = true) { const c = this.nc = this.nc || {}, o = c[key]; if (o && o.r === r && Math.hypot(o.x - e[0], o.z - e[2]) < 1.6) return o; const A = [], B = []; for (const f of L) { const d = Math.hypot(f[0] - e[0], f[2] - e[2]); if (d > r || d <= r0) continue; const k = fade ? ss(r, r * .82, d) : 1; A.push(f[0], f[1], f[2], f[3] * k); B.push(f[4], f[5], f[6], f[7] * (key === 'f1' ? k : 1)); } return c[key] = { x: e[0], z: e[2], r, A: new Float32Array(A), B: new Float32Array(B), c: A.length / 4 }; }
   drawSmall(F, mirror) {
-    gl.disable(gl.CULL_FACE); this.pReed.use(F); this.reeds.draw(); if (this.fall.length) { this.pFall.use(F); this.fallMesh.draw(); } if (!mirror) { this.pPad.use(F); this.padMesh.draw(); const r = [16, 22, 30, 38][this.q || 0], fe = this.nearby(this.ferns, F.uCam, r, 'n'), mu = this.nearby(this.shrooms, F.uCam, 5.5, 'm', 0, false), m1 = this.nearby(this.shrooms, F.uCam, r * 1.35, 'm1', 5.5); if (fe.c) { this.pFern.use(F); this.fernMesh.instances({ iA: fe.A, iB: fe.B }, fe.c, true).draw(); } for (const [m, u] of [[this.shroomMesh, mu], [this.shroomLo, m1]]) if (u.c) { this.pShroom.use(F); m.instances({ iA: u.A, iB: u.B }, u.c, true).draw(); } }
-    this.pFlower.use(F).set({ uNight: F.uNightF }); const m = this.flowerMesh; if (!mirror) { const near = [4.5, 6, 8, 11][this.q || 0], n = this.nearby(this.flowerInst, F.uCam, near, 'f', 0, false), n1 = this.nearby(this.flowerInst, F.uCam, [18, 24, 32, 40][this.q || 0], 'f1', near); if (n.c) { m.instances({ iA: n.A, iB: n.B }, n.c, true); m.draw(); } if (n1.c) this.flowerLo.instances({ iA: n1.A, iB: n1.B }, n1.c, true).draw(); }
+    gl.disable(gl.CULL_FACE); this.pReed.use(F); this.reeds.draw(); if (this.fall.length) { this.pFall.use(F); this.fallMesh.draw(); } if (!mirror) { this.pPad.use(F); this.padMesh.draw(); const r = [22, 27, 32, 38][this.q || 0], fe = this.nearby(this.ferns, F.uCam, r, 'n'), mu = this.nearby(this.shrooms, F.uCam, 5.5, 'm', 0, false), m1 = this.nearby(this.shrooms, F.uCam, r * 1.35, 'm1', 5.5); if (fe.c) { this.pFern.use(F); this.fernMesh.instances({ iA: fe.A, iB: fe.B }, fe.c, true).draw(); } for (const [m, u] of [[this.shroomMesh, mu], [this.shroomLo, m1]]) if (u.c) { this.pShroom.use(F); m.instances({ iA: u.A, iB: u.B }, u.c, true).draw(); } }
+    this.pFlower.use(F).set({ uNight: F.uNightF }); const m = this.flowerMesh; if (!mirror) { const near = [5, 6.5, 8, 11][this.q || 0], n = this.nearby(this.flowerInst, F.uCam, near, 'f', 0, false), n1 = this.nearby(this.flowerInst, F.uCam, [32, 36, 40, 46][this.q || 0], 'f1', near); if (n.c) { m.instances({ iA: n.A, iB: n.B }, n.c, true); m.draw(); } if (n1.c) this.flowerLo.instances({ iA: n1.A, iB: n1.B }, n1.c, true).draw(); }
     m.instances({ iA: this.lilyA, iB: this.lilyB }, this.lilies.length, true); m.draw();
   }
 }

@@ -68,12 +68,14 @@ void main(){
 `;
 
 const SKYFS = `${HASH}${SKYUV}
-in vec2 vUV;out vec4 o;uniform mat4 uIVP;uniform mat3 uEq,uGal;uniform vec3 uCam,uSun,uMoon,uSunRad,uMoonRad;uniform sampler2D uSky,uMilky;uniform float uStar,uLong,uT,uMirror,uPx,uCirrus;uniform vec4 uMet;uniform vec3 uMetD;uniform vec3 uGlow;
+in vec2 vUV;out vec4 o;uniform mat4 uIVP;uniform mat3 uEq,uGal;uniform vec3 uCam,uSun,uMoon,uSunRad,uMoonRad;uniform sampler2D uSky,uMilky;uniform float uStar,uLong,uT,uPts,uPx,uCirrus,uFine;uniform vec4 uMet;uniform vec3 uMetD;uniform vec3 uGlow;
 vec3 extinct(float y){float X=1./(max(y,0.)+.15*pow(max(93.885-acos(clamp(y,-1.,1.))*57.29578,.5),-1.253)+.0001);return exp(-vec3(.060,.082,.125)*min(X,38.)*.85);}
 /* countless faint stars on a cube grid, denser where the galaxy is brighter */
 vec3 dust(vec3 e,float dens,float scale,float bright){vec3 a=abs(e);int f=a.x>a.y&&a.x>a.z?0:(a.y>a.z?1:2);vec2 u=f==0?e.yz/a.x:f==1?e.xz/a.y:e.xy/a.z;f=f*2+(f==0?(e.x>0.?1:0):f==1?(e.y>0.?1:0):(e.z>0.?1:0));
  vec2 q=u*scale;ivec2 c=ivec2(floor(q));vec3 s=vec3(0);vec3 r=h33(ivec3(c,f*7+int(scale)));if(r.z>dens)return s;vec3 r2=h33(ivec3(c.yx,f*13+int(scale)+5));
  vec2 d=(q-vec2(c)-.2-.6*r.xy)/scale;float px=max(uPx,.00001);float g=exp(-dot(d,d)/(px*px*.55));float m=pow(r2.x,5.)+.10;vec3 col=mix(vec3(1.,.78,.56),vec3(.72,.84,1.),r2.y);return col*g*m*bright;}
+vec3 faint(vec3 e,float lum){vec3 st=dust(e,.07+min(lum*1.1,.80),300.,.50)+dust(e,.05+min(lum*.9,.6),170.,.75)*.8;st+=dust(e,.035+lum*.12,70.,1.4);return st*mix(.35,1.,uLong)*(.45+.75*lum);}
+vec3 meteor(vec3 d){if(uMet.w<=0.)return vec3(0);vec3 m=uMet.xyz;float along=dot(d,uMetD),off=length(d-m-uMetD*dot(d-m,uMetD)),x=along/uMet.w;return x>-1.&&x<0.&&dot(d,m)>.5?vec3(.9,1.,.95)*exp(-off*off/(uPx*uPx*2.2))*pow(1.+x,2.2)*1.6*min(1.,uStar*4.):vec3(0);}
 float moonTex(vec3 n){float m=fbm3(n*2.1+7.,5);float mare=smoothstep(.44,.60,m);float r=0.;for(int k=0;k<3;k++){float sc=4.+float(k)*7.;vec3 p=n*sc;ivec3 i=ivec3(floor(p));for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){ivec3 c=i+ivec3(x,y,z);vec3 h=h33(c+k*31);float d=length(p-vec3(c)-h)/(.18+.42*h.x);r+=(smoothstep(1.15,.92,d)*smoothstep(.55,.95,d)*.16-smoothstep(.9,.3,d)*.07);}}return mix(1.,.52,mare)*(1.+r)*(.9+.2*fbm3(n*30.,3));}
 float cir(vec2 p){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*n2(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}
 void main(){vec4 h=uIVP*vec4(vUV*2.-1.,1.,1.);vec3 d=normalize(h.xyz/h.w-uCam);float up=d.y;
@@ -83,22 +85,27 @@ void main(){vec4 h=uIVP*vec4(vUV*2.-1.,1.,1.);vec3 d=normalize(h.xyz/h.w-uCam);f
   /* air glow: a faint natural green, stronger low down */
   c+=uGlow*(.55+.45/(max(up,0.)+.16))*X*.35;
   if(uStar>.0002){vec3 e=d*uEq;vec3 g=e*uGal;float l=atan(g.y,g.x)/(2.*PI)+.5,b=asin(clamp(g.z,-1.,1.))*57.29578;vec3 mw=vec3(0);vec2 muv=vec2(l,b/90.+.5);
-   vec2 gx=dFdx(muv),gy=dFdy(muv);if(abs(gx.x)>.5)gx.x-=sign(gx.x);if(abs(gy.x)>.5)gy.x-=sign(gy.x);
+   vec2 gx=dFdx(muv),gy=dFdy(muv);if(abs(gx.x)>.5)gx.x-=sign(gx.x);if(abs(gy.x)>.5)gy.x-=sign(gy.x);gx*=uFine;gy*=uFine;
    if(abs(b)<45.){mw=textureGrad(uMilky,muv,gx,gy).rgb;mw*=mw/.30;mw*=smoothstep(45.,34.,abs(b));}
    float lum=dot(mw,vec3(.3,.5,.2));
    /* by eye the band is nearly colourless and softer; a long exposure brings out its colour and depth */
    vec3 eye=vec3(.86,.93,1.)*pow(lum,1.05)*.30;vec3 cam=max(mix(vec3(lum),mw,1.12),0.)*pow(lum+.02,.32)*.86;
-   vec3 st=dust(e,.07+min(lum*1.1,.80),300.,.50)+dust(e,.05+min(lum*.9,.6),170.,.75)*.8;st+=dust(e,.035+lum*.12,70.,1.4);
-   c+=(mix(eye,cam,uLong)+st*mix(.35,1.,uLong)*(.45+.75*lum))*X*uStar;}
+   c+=mix(eye,cam,uLong)*X*uStar;if(uPts>.5)c+=faint(e,lum)*X*uStar;}
   /* high thin cloud by day */
   if(uCirrus>.01&&up>.02){vec2 p=d.xz/(up+.12);vec2 q=vec2(p.x*.9+p.y*.35,p.y*2.6-p.x*.6)*.55+uT*.0012;float w=cir(q*.7+3.);float f=cir(q*2.+vec2(w*2.4,w)+uT*.002);float k=smoothstep(.50,.86,f*.75+w*.42)*smoothstep(.02,.22,up)*uCirrus;float mu=max(dot(d,uSun),0.);vec3 lc=uSunRad*(.0000115*(1.+2.6*pow(mu,8.)))+c*.55;c=mix(c,c*.75+lc,k*.72);}
   float ms=dot(d,uSun);if(ms>.999){float a=acos(min(ms,1.));float R=.00465;float lim=smoothstep(R*1.08,R*.94,a);float mu=sqrt(max(1.-a*a/(R*R),0.));c+=uSunRad*X*lim*(.4+.6*mu);c+=uSunRad*X*.00006*exp(-a*220.);}
   float mm=dot(d,uMoon);const float MR=.0068;if(mm>.9994){vec3 rt=normalize(cross(vec3(0,1,0),uMoon)),u=cross(uMoon,rt);vec2 q=vec2(dot(d,rt),dot(d,u))/MR;float r2=dot(q,q);if(r2<1.){vec3 n=normalize(rt*q.x+u*q.y-uMoon*sqrt(1.-r2));float nl=dot(n,uSun);float tx=moonTex(vec3(q.x,q.y,sqrt(1.-r2)));float edge=smoothstep(1.,.955,sqrt(r2));c=mix(c,c*.25,edge*uStar)+uMoonRad*X*edge*tx*(smoothstep(-.02,.22,nl)*(.75+.25*nl)+.006);}}
   /* a meteor: brightening then fading along its track */
-  if(uMet.w>0.){vec3 m=uMet.xyz;vec3 q=d-m*dot(d,m);float along=dot(d,uMetD),off=length(d-m-uMetD*dot(d-m,uMetD));float tail=uMet.w;float x=along/tail;if(x>-1.&&x<0.&&dot(d,m)>.5)c+=vec3(.9,1.,.95)*exp(-off*off/(uPx*uPx*2.2))*pow(1.+x,2.2)*1.6*X*min(1.,uStar*4.);}
+  if(uPts>.5)c+=meteor(d)*X;
  }
  o=vec4(max(c,0.),1.);}
 `;
+
+/* only the points of light, for laying over the settled picture at full size: skipped wherever something stands in front of the sky */
+const POINTFS = SKYFS.slice(0, SKYFS.indexOf('float moonTex(')) + `uniform sampler2D uMask;
+void main(){o=vec4(0,0,0,1);if(textureLod(uMask,vUV,0.).a<.004)return;vec4 h=uIVP*vec4(vUV*2.-1.,1.,1.);vec3 d=normalize(h.xyz/h.w-uCam);if(d.y<-.03)return;vec3 X=extinct(d.y)*smoothstep(-.03,.0,d.y);
+ vec3 e=d*uEq,g=e*uGal;float b=asin(clamp(g.z,-1.,1.))*57.29578;vec3 mw=vec3(0);if(abs(b)<45.){mw=textureLod(uMilky,vec2(atan(g.y,g.x)/(2.*PI)+.5,b/90.+.5),1.).rgb;mw*=mw/.30;mw*=smoothstep(45.,34.,abs(b));}
+ o.rgb=max((faint(e,dot(mw,vec3(.3,.5,.2)))*uStar+meteor(d))*X,0.);}`;
 
 const STARV = `in vec4 iA;in vec4 iB;out vec3 vC;out float vS;uniform mat4 uVP;uniform mat3 uEq;uniform vec3 uCam;uniform float uStar,uT,uH,uFlip;
 void main(){vec3 d=uEq*iA.xyz;float mag=iA.w;float X=1./max(d.y+.03,.03);vec3 ex=exp(-vec3(.060,.085,.135)*min(X,30.)*.85)*smoothstep(-.02,.02,d.y);
@@ -123,7 +130,7 @@ export class Sky {
     this.mw = [low ? 2048 : 4096, low ? 512 : 1024];
     this.pMilky = new Prog('milky', FSQ, MILKY);
     this.pSky = new Prog('sky', FSQ, SKYFS);
-    this.pStar = new Prog('star', STARV, STARF);
+    this.pStar = new Prog('star', STARV, STARF); this.pPoint = new Prog('points', FSQ, POINTFS);
     const A = [], B = [], r = rng(4242), put = (ra, dec, m, col) => { const v = eqVec(ra, dec); A.push(v[0], v[1], v[2], m); B.push(col[0], col[1], col[2], r()); };
     for (let i = 0; i < STARS.length; i += 4) if (STARS[i + 2] < 8) put(STARS[i] * 15 * RAD, STARS[i + 1] * RAD, STARS[i + 2], bv(STARS[i + 3]));
     this.real = A.length / 4;
@@ -135,10 +142,13 @@ export class Sky {
   }
   bake() { const t = target(this.mw[0], this.mw[1], { color: 'rgba8', mip: true, wrapS: gl.REPEAT }); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); bindTarget(t); this.pMilky.use(); fsq(); gl.bindTexture(gl.TEXTURE_2D, t.c); gl.generateMipmap(gl.TEXTURE_2D); this.milky = t.c; }
   update(E) { const k = [...E.sun, ...E.moon, ...E.sunE, ...E.gnd].map(v => v.toFixed(4)).join(); if (k === this.key) return; this.key = k; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); bindTarget(this.lut); this.pLut.use({ uSun: E.sun, uMoon: E.moon, uSunE: E.sunE, uMoonE: E.moonE, uGnd: E.gnd }); fsq(); gl.bindTexture(gl.TEXTURE_2D, this.lut.c); gl.generateMipmap(gl.TEXTURE_2D); }
-  draw(E, cam, h) {
+  /* pts: whether the stars are drawn here too. fine: how much smaller than its finished size this view is drawn, so the galaxy keeps its fine detail */
+  draw(E, cam, h, pts, fine = 1) {
     gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
-    this.pSky.use({ uIVP: cam.ivp, uCam: cam.eye, uEq: E.R, uGal: GAL, uSun: E.sun, uMoon: E.moon, uSunRad: E.sunRad, uMoonRad: E.moonRad, uSky: this.lut.c, uMilky: this.milky, uStar: E.star, uLong: E.long, uT: E.t, uPx: 2 * Math.tan(cam.fov / 2) / h, uCirrus: E.cirrus, uMet: E.met, uMetD: E.metD, uGlow: E.glow }); fsq();
-    if (E.star > .0005) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); this.pStar.use({ uVP: cam.vp, uEq: E.R, uCam: cam.eye, uStar: E.star, uT: E.t, uH: h }); this.stars.draw(); gl.disable(gl.BLEND); }
-    gl.depthMask(true); gl.depthFunc(gl.LESS);
+    this.pSky.use({ ...this.look(E, cam, h), uSky: this.lut.c, uPts: pts ? 1 : 0, uFine: fine, uSun: E.sun, uMoon: E.moon, uSunRad: E.sunRad, uMoonRad: E.moonRad, uCirrus: E.cirrus, uGlow: E.glow }); fsq();
+    if (pts) this.bright(E, cam, h); gl.depthMask(true); gl.depthFunc(gl.LESS);
   }
+  look(E, cam, h) { return { uIVP: cam.ivp, uCam: cam.eye, uEq: E.R, uGal: GAL, uMilky: this.milky, uStar: E.star, uLong: E.long, uT: E.t, uPx: 2 * Math.tan(cam.fov / 2) / h, uMet: E.met, uMetD: E.metD }; }
+  bright(E, cam, h) { if (E.star <= .0005) return; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); this.pStar.use({ uVP: cam.vp, uEq: E.R, uCam: cam.eye, uStar: E.star, uT: E.t, uH: h }); this.stars.draw(); gl.disable(gl.BLEND); }
+  points(E, cam, h, mask) { gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); if (E.star <= .0005) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; } this.pPoint.use({ ...this.look(E, cam, h), uMask: mask }); fsq(); this.bright(E, cam, h); }
 }
